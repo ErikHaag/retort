@@ -1,7 +1,9 @@
+import json
 import os
 from pathlib import Path
 
 import file_helper
+import jsonc_converter
 
 
 class tasks_file:
@@ -29,7 +31,6 @@ class tasks_file:
                 # lines end with a line feed by default
                 if len(line) >= 2 and line[0].isupper() and line[-1] == ":":
                     mode = line[0:-1]
-                    print(mode)
                     continue
 
                 match mode:
@@ -66,10 +67,13 @@ class tasks_file:
         return [v for v in output.values()]
 
     def __str__(self) -> str:
-        return f'''name: {self.mod_built}
+        return f'''id: {self.mod_built}
 devMerge name: {self.dev_merge_name if len(self.dev_merge_name) > 0 else tasks_file.default_dev_merge}
 folder location: {self.folder_name}
-assets: {(os.pathsep + " ").join([str(p) for p in self.objects]) }'''
+assets: {(os.pathsep + " ").join([str(p) for p in self.objects]) }
+dependencies: {", ".join(["!" + r for r in self.required_dependencies] \
+                         + ["*" + self.optional_dependencies[i] for i in range(len(self.optional_dependencies)) if i in self.optional_active_dependencies] \
+                         + [self.optional_dependencies[i] for i in range(len(self.optional_dependencies)) if i not in self.optional_active_dependencies])}'''
 
     def to_file_contents(self) -> str:
         output = "Tasks:\n"
@@ -82,11 +86,19 @@ assets: {(os.pathsep + " ").join([str(p) for p in self.objects]) }'''
     def examine_and_add(self, files:file_helper.file_helper, copied_file:Path):
         self.objects.append(copied_file)
         if copied_file.is_file() and copied_file.stem == "modMeta":
-            if copied_file.suffix in ["json", "jsonc"]:
-                print("found meta file!")
-                cloned = copied_file.copy_into(files.temp)
-                cloned.rename(cloned.with_stem(self.folder_name + "_modMeta"))
-
+            if copied_file.suffix in (".json", ".jsonc"):
+                cloned = copied_file.copy(files.temp / (self.folder_name + "_modMeta" + copied_file.suffix))
+                try:
+                    new_cloned = jsonc_converter.remove_comments(cloned)
+                    cloned.unlink()
+                    cloned = new_cloned
+                except:
+                    pass
+                with cloned.open() as fs:
+                    data:dict[str,str|dict[str,str]] = json.load(fs)
+                self.mod_built = data["mod_id"]
+                self.required_dependencies = [*data["dependencies"].keys()] # type: ignore
+                cloned.unlink()
 
 class command:
     def __init__(self) -> None:
