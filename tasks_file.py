@@ -11,8 +11,8 @@ class tasks_file:
 
     def __init__(self):
         self.original_location:Path|None = None
-        self.mod_built = ""
-        self.folder_name = ""
+        self.mod_built:str = ""
+        self.folder_name:str = ""
         self.dev_merge_name:str = ""
         self.objects:list[Path] = []
         self.required_dependencies:list[str] = []
@@ -46,6 +46,9 @@ class tasks_file:
                                 case "copy":
                                     copied_file = Path(cmd.arguments["from"].strip("\""))
                                     output[cmd.arguments["toMod"].strip("\"")].examine_and_add(files, copied_file)
+                                case "devMerge":
+                                    id = cmd.arguments["id"].strip("\"")
+                                    [m for m in output.values() if m.mod_built == id][0].dev_merge_name = cmd.arguments.get("nameOverride", "").strip("\"")
                                 case _:
                                     pass
                         else:
@@ -77,10 +80,42 @@ dependencies: {", ".join(["!" + r for r in self.required_dependencies] \
 
     def to_file_contents(self) -> str:
         output = "Tasks:\n"
-        cmdA = command()
-        cmdA.instr = "strings"
-        cmdA.flags.add("onlyOnUpdate")
-        output += str(cmdA)
+        cmd = command()
+        cmd.instr = "strings"
+        cmd.flags.add("onlyOnUpdate")
+        output += str(cmd)
+        cmd.instr = "intermediary"
+        output += "\n" +  str(cmd)
+        cmd.instr = "newMod"
+        cmd.flags.clear()
+        cmd.arguments["name"] = "\"" + self.folder_name + "\""
+        output += "\n" + str(cmd)
+        cmd.instr = "copy"
+        cmd.arguments["toMod"] = cmd.arguments.pop("name")
+        for o in self.objects:
+            cmd.arguments["from"] = "\"" + str(o) + "\""
+            output += "\n" + str(cmd)
+        cmd.instr = "devMerge"
+        cmd.flags.add("mergeXML")
+        cmd.flags.add("onlyOnChange")
+        cmd.arguments.pop("toMod")
+        cmd.arguments["id"] = "\"" + self.mod_built + "\""
+        if self.dev_merge_name != "":
+            cmd.arguments["nameOverride"] = "\"" + self.dev_merge_name + "\""
+        output += "\n" + str(cmd)
+        cmd.instr = "merge"
+        cmd.arguments.pop("from")
+        cmd.arguments.pop("id")
+        cmd.arguments.pop("nameOverride", "")
+        cmd.flags.remove("mergeXML")
+        cmd.flags.add("asNamed")
+        output += "\n" + str(cmd)
+        output += "\n\nAutoExit:\n  always"
+        dependency_count = len(self.optional_dependencies)
+        if dependency_count > 0:
+            output += "\n\nDevMods:"
+            for i in range(dependency_count):
+                output += "\n" + ("*" if i in self.optional_active_dependencies else "#") + " " + self.optional_dependencies[i]
         return output
 
     def examine_and_add(self, files:file_helper.file_helper, copied_file:Path):
@@ -96,7 +131,7 @@ dependencies: {", ".join(["!" + r for r in self.required_dependencies] \
                     pass
                 with cloned.open() as fs:
                     data:dict[str,str|dict[str,str]] = json.load(fs)
-                self.mod_built = data["mod_id"]
+                self.mod_built = data["mod_id"] # type: ignore
                 self.required_dependencies = [*data["dependencies"].keys()] # type: ignore
                 cloned.unlink()
 
@@ -113,7 +148,7 @@ class command:
         arg_keys.sort()
         return "* " + self.instr + "".join([" --" + f for f in flags]) + "".join([" -" + k + " " + self.arguments[k] for k in arg_keys])
     
-    def from_line(self, line):
+    def from_line(self, line:str):
         self.arguments.clear()
         self.flags.clear()
         items = line.split(" ")
@@ -128,6 +163,7 @@ class command:
         i = 0
         while i < len(items):
             if items[i].startswith("---"):
+                # Inactive flag, the genuine article throws an error but continues parsing
                 pass
             elif items[i].startswith("--"):
                 self.flags.add(items[i][2:])
