@@ -5,7 +5,6 @@ from pathlib import Path
 import file_helper
 import jsonc_converter
 
-
 class tasks_file:
     default_dev_merge = "DevLightning"
 
@@ -123,12 +122,8 @@ dependencies: {", ".join(["!" + r for r in self.required_dependencies] \
         if copied_file.is_file() and copied_file.stem == "modMeta":
             if copied_file.suffix in (".json", ".jsonc"):
                 cloned = copied_file.copy(files.temp / (self.folder_name + "_modMeta" + copied_file.suffix))
-                try:
-                    new_cloned = jsonc_converter.remove_comments(cloned)
-                    cloned.unlink()
-                    cloned = new_cloned
-                except:
-                    pass
+                if copied_file.suffix == ".jsonc":
+                    cloned = jsonc_converter.remove_comments(cloned)
                 with cloned.open() as fs:
                     data:dict[str,str|dict[str,str]] = json.load(fs)
                 self.mod_built = data["mod_id"] # type: ignore

@@ -9,6 +9,7 @@ class file_helper:
         self.temp = self.app_dir / "temp"
         self.tasks = self.app_dir / "tasks"
         self.outputs = self.app_dir / "output"
+        self.config_file = self.app_dir / "configuration.txt"
 
     def create_folders(self) -> None:
         self.mod_info.mkdir(exist_ok=True)

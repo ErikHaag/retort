@@ -59,5 +59,5 @@ def remove_comments(file:Path) -> Path:
                     o.write(c)
                 deny_write = False
                 c = f.read(1)
-
+    file.unlink()
     return out_file
